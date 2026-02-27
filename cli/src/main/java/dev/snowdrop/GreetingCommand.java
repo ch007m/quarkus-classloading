@@ -58,6 +58,7 @@ public class GreetingCommand implements Runnable {
             System.out.printf(String.format("%s class loaded via: %s.%n",instance.getClass().getName(),newClass.getClassLoader()));
             System.out.println("=============================");
             System.out.printf("We have a message to: %s%n", messageName);
+            System.out.println("=============================");
 
         } catch (Exception e) {
             System.err.println("Error loading resources: " + e.getMessage());
