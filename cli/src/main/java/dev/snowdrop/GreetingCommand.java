@@ -29,28 +29,57 @@ public class GreetingCommand implements Runnable {
             File jarFile = new File(jarPath);
             URL[] urls = {jarFile.toURI().toURL()};
 
-            // Parent is the current TCCL (Quarkus RunnerClassLoader)
-            ClassLoader parentLoader = getClass().getClassLoader(); //Thread.currentThread().getContextClassLoader();
-            URLClassLoader extendedLoader = new URLClassLoader(urls, parentLoader);
+            // Create a composite classloader that delegates to both:
+            // 1. The external JAR (for i18n resources)
+            // 2. The Quarkus TCCL (for runtime classes)
+            ClassLoader quarkusTCCL = Thread.currentThread().getContextClassLoader();
+            URLClassLoader externalJarLoader = new URLClassLoader(urls, null); // No parent, we'll delegate manually
+            
+            // Create a composite classloader that tries external JAR first, then Quarkus TCCL
+            ClassLoader mergedLoader = new ClassLoader(quarkusTCCL) {
+                @Override
+                protected Class<?> findClass(String name) throws ClassNotFoundException {
+                    try {
+                        // Try loading from external JAR first
+                        return externalJarLoader.loadClass(name);
+                    } catch (ClassNotFoundException e) {
+                        // Fall back to Quarkus TCCL (parent)
+                        return super.findClass(name);
+                    }
+                }
+                
+                @Override
+                public URL getResource(String name) {
+                    // Try external JAR first
+                    URL resource = externalJarLoader.getResource(name);
+                    if (resource != null) {
+                        return resource;
+                    }
+                    // Fall back to Quarkus TCCL (parent)
+                    return super.getResource(name);
+                }
+            };
+
+            Thread.currentThread().setContextClassLoader(mergedLoader);
+            /*
+            System.out.println("List resources of the merged classloader");
+            ClassLoaderUtils.listResources(mergedLoader);
+            System.out.println("=============================");
+
+            System.out.println("List resources of the extended classloader");
+            ClassLoaderUtils.listResources(mergedLoader);
+             */
 
             Locale locale = Locale.of("fr");
-            ResourceBundle bundle = ResourceBundle.getBundle("messages", locale, extendedLoader);
+            ResourceBundle bundle = ResourceBundle.getBundle("messages", locale, mergedLoader);
 
             System.out.println("=============================");
             String template = bundle.getString("hello");
             System.out.printf(template + "%n", name);
             System.out.println("=============================");
 
-            // List all resources loaded by both classloaders
-            System.out.println("List resources of the parent classloader");
-            ClassLoaderUtils.listResources(parentLoader);
             System.out.println("=============================");
-
-            System.out.println("List resources of the extended classloader");
-            ClassLoaderUtils.listResources(extendedLoader);
-
-            System.out.println("=============================");
-            Class<?> newClass = extendedLoader.loadClass("dev.snowdrop.model.Message");
+            Class<?> newClass = mergedLoader.loadClass("dev.snowdrop.model.Message");
             Object instance = newClass.getDeclaredConstructor().newInstance();
             newClass.getMethod("setName", String.class).invoke(instance, name);
             String messageName = (String) newClass.getMethod("getName").invoke(instance);
