@@ -9,6 +9,7 @@
     <modules>
         <module>model</module>
         <module>cli</module>
+        <module>rewrite</module>
     </modules>
 
     <properties>
